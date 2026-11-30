@@ -18,7 +18,7 @@ struct TracksView: View {
                     }
                 }
             }
-            .navigationTitle("Tracks")
+            .navigationTitle("Decks")
             .fullScreenCover(item: $session) { session in
                 SessionView(session: session)
             }

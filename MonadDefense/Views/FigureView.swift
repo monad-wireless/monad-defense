@@ -44,6 +44,8 @@ struct FigureView: View {
             SequenceFigureView(sequence: sequence, tint: tint)
         case .code(let code):
             CodeFigureView(figure: code, tint: tint)
+        case .flow(let flow):
+            FlowFigureView(flow: flow, tint: tint)
         case .unsupported(let kind):
             Label(
                 "This card has a \(kind) figure a newer version of the app can show.",

@@ -18,16 +18,26 @@ Resources/      DeckBank.json + Figures/ + Desk/DeskBank-*.json — compiled els
 Nothing below a layer imports anything above it. There is no dependency-injection
 container and no third-party package.
 
-## Three tabs (IP-172)
+## Five tabs (2026-11-30)
+
+The app prepares one person for one defense. The tabs are the steps of that
+work, in order. The Mac (Catalyst) is the main device: the tabs are a sidebar
+there, ⌘1–⌘5 switch them, and the course reads from the keyboard.
 
 | Tab | Job | Root |
 |---|---|---|
-| Curate | Decide: Desk banks and sessions, phone texts | `Views/Desk/DeskHomeView` |
-| Library | Read: papers and claims with evidence marked | `Views/Library/LibraryView` |
-| Defense | Prepare: Today, Tracks, Thesis guide, Progress | `Views/Defense/DefenseView` |
+| Today | What to do now: continue the course, review due cards, quiz, committee room | `Views/TodayView` |
+| Course | Learn: every figure, formula, hypothesis and model of the thesis | `Views/Guide/GuideView` |
+| Decks | Drill: the decks written from the thesis | `Views/TracksView` |
+| Progress | Read the review history | `Views/StatsView` |
+| Tools | The two jobs that are not study: Curate (Desk, phone texts) and Library | `Views/ToolsView` |
 
-The four Defense screens keep their own navigation stacks under a segmented
-control: the thesis guide drives its path programmatically for deep links.
+Curate and Library were top-level tabs until this date (IP-172). They did not
+change; `ToolsView` only switches between them.
+
+`CourseStore` (`Store/GuideReadState.swift`) holds the bundled course and the
+reading position. `RootView` creates it and puts it in the environment, so
+Today can show the next unread step and ask the Course tab to open it.
 
 `Views/Evidence/EvidenceText.swift` is the one highlighting component. Server
 offsets (`evidence_start`, `evidence_end`) count Unicode scalars, the indices of
@@ -209,20 +219,50 @@ no-op at import. Only a locked session exports; locking is final. A receipt
 (`monad-knowledge/desk-receipt/1`) attaches to its session through the file
 importer; without one, application status is unknown.
 
-## Thesis guide
+## The course
 
 `ThesisGuide.json` is read by `ThesisGuide.loadBundled()` (`Models/GuideModels.swift`)
-and is optional: if it is missing or from a newer compiler, the Thesis tab says
-so and the rest of the app is unaffected. `Views/Guide/` holds the module list,
-the lesson pager and `StepView`; `GuideText.swift` renders step prose, flattening
-inline `$…$` maths through the same `MathParser` into one wrapping `Text`.
+and is optional: if it is missing or from a newer compiler, the Course tab says
+so and the rest of the app is unaffected.
 
-Each widget id has one view in `Views/Guide/Widgets/`, dispatched by
-`GuideWidgetView`. Their numbers come from `Models/GuideMath.swift`, a port of
-the decks' `models.js`; both reproduce the companion notebook's pinned values
-(posterior means 4.46 / 7.76 / 15.15, widths of Fig. 6.3, horizons 3385 / 124 /
-7.48 h). The read position lives in `Store/GuideReadState.swift`, in
-`UserDefaults`, never in SwiftData.
+`GuideView` is one `NavigationSplitView` for every width: modules and lessons
+in the sidebar, the lesson beside it, and on a phone the same list pushes the
+lesson. The sidebar search finds a step or a card by its text, a figure number
+included. A module header offers "Drill", a session over the cards of the decks
+whose `module` matches. `LessonView` pages the steps; ← and → move between
+them, and → on the last step opens the next lesson.
+
+`StepView` shows one step. Everything interactive in a step is data:
+
+- **A thesis figure with a walk.** `figure.walk` lists what to look at, in
+  order. Each point may carry a region of the picture in the unit square; the
+  view dims the rest. In a window wide enough for two columns the figure stays
+  on the left (`ViewThatFits`).
+- **A formula built in stages.** `build` holds the formula at each stage with
+  one sentence; `FrameScrubber` steps through them.
+- **Drawn figures.** `figures` uses the same `Figure` enum as the cards, so a
+  step can carry a table, a plot with a slider, a diagram or an activity
+  diagram.
+- **Questions.** `quiz` is multiple choice answered in place (keys 1–5);
+  `check` hides its answer until asked (space). Neither is graded.
+
+`Views/Widgets/FlowFigureView.swift` draws the activity diagram (`kind: flow`).
+Nodes sit one per row in declared order, in the column of their lane. Edges
+are drawn from the measured frames of the nodes: straight to the next row, on
+the right around the nodes between for a later row, on the left for a loop. One
+node is selected and its `detail` shows under the picture.
+
+The widgets in `Views/Guide/Widgets/` date from the earlier thesis, and several
+carry its text and numbers (`Models/GuideMath.swift`). The course uses only the
+generic ones: `phasor`, `multipath`, `wave-phase`, `impairments`, `gaussian`.
+The read position lives in `UserDefaults`, never in SwiftData.
+
+## Study cards and source cards
+
+A card with `study: false` stays in the bank only as a source of the phone
+texts that the Curate stacks review. `StudyStore.studyCards` leaves it out, and
+every queue, session and mastery figure reads `studyCards`. The four
+vocabulary decks are of this kind since 2026-11-30.
 
 ## Debug router
 

@@ -92,7 +92,10 @@ struct Deck: Decodable, Identifiable, Hashable {
     let defense: Bool
     let deckVersion: Int
     let tags: [String]
+    /// Study cards only: a vocabulary deck kept for the phone texts counts 0.
     let cardCount: Int
+    /// The course module this deck drills (`t4`), when it has one.
+    let module: String?
 
     var id: String { slug }
 
@@ -103,69 +106,40 @@ struct Deck: Decodable, Identifiable, Hashable {
     }
 }
 
-/// Declaration order is reading order: vocabulary, then the courses it lets you
-/// read, then the thesis, then the document chapter by chapter.
+/// Declaration order is reading order: the decks written from the thesis, one
+/// per course module, then the vocabulary layer. The course and chapter tracks
+/// of the earlier thesis left with their decks on 2026-11-30.
 enum Track: String, Decodable, CaseIterable, Identifiable, Hashable {
-    case core
-    case ws501 = "WS501"
-    case loc502 = "LOC502"
-    case crd503 = "CRD503"
-    case prb504 = "PRB504"
-    case fm505 = "FM505"
-    case sim507 = "SIM507"
     case thesis
-    case chapters
+    case core
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
+        case .thesis: "The thesis"
         case .core: "Fundamentals"
-        case .ws501: "Wi-Fi CSI Sensing"
-        case .loc502: "BLE & RF Localization"
-        case .crd503: "Crowd Dynamics"
-        case .prb504: "Statistical Methods"
-        case .fm505: "Formal Modelling"
-        case .sim507: "Simulation Toolkits"
-        case .thesis: "Thesis Results"
-        case .chapters: "The Chapters"
         }
     }
 
     var code: String {
         switch self {
-        case .core: "CORE"
         case .thesis: "THESIS"
-        case .chapters: "CH"
-        default: rawValue
+        case .core: "CORE"
         }
     }
 
     var tint: Color {
         switch self {
-        case .core: .mint
-        case .ws501: .blue
-        case .loc502: .teal
-        case .crd503: .orange
-        case .prb504: .purple
-        case .fm505: .brown
-        case .sim507: .green
         case .thesis: Theme.accent
-        case .chapters: .pink
+        case .core: .mint
         }
     }
 
     var symbol: String {
         switch self {
-        case .core: "character.book.closed"
-        case .ws501: "wifi"
-        case .loc502: "dot.radiowaves.left.and.right"
-        case .crd503: "figure.walk.motion"
-        case .prb504: "chart.bar.xaxis"
-        case .fm505: "checkmark.seal"
-        case .sim507: "cube.transparent"
         case .thesis: "graduationcap"
-        case .chapters: "book.pages"
+        case .core: "character.book.closed"
         }
     }
 }
@@ -388,6 +362,36 @@ struct CodeFigure: Decodable, Hashable {
     var prompt: String { language == "shell" ? "$" : "" }
 }
 
+/// One node of an activity diagram. `kind` follows the UML vocabulary:
+/// start | action | decision | data | end.
+struct FlowNode: Decodable, Hashable, Identifiable {
+    let id: String
+    let kind: String
+    let label: String
+    let lane: String?
+    /// The explanation shown when the reader selects the node.
+    let detail: String?
+}
+
+struct FlowEdge: Decodable, Hashable, Identifiable {
+    let source: String
+    let target: String
+    /// The guard of a decision branch, or nothing.
+    let label: String?
+
+    var id: String { "\(source)->\(target)" }
+}
+
+/// An activity diagram: how a procedure runs. Nodes are laid out top to bottom
+/// in declared order, in the column of their lane, so positions are computed
+/// and never authored.
+struct FlowFigure: Decodable, Hashable {
+    let caption: String
+    let lanes: [String]
+    let nodes: [FlowNode]
+    let edges: [FlowEdge]
+}
+
 /// The discriminated figure. An unknown `kind` decodes to `.unsupported`
 /// rather than failing the whole bank — a bank compiled by a newer pipeline
 /// should degrade to "this card has a picture you cannot see yet", never to a
@@ -399,6 +403,7 @@ enum Figure: Decodable, Hashable, Identifiable {
     case table(TableFigure)
     case sequence(SequenceFigure)
     case code(CodeFigure)
+    case flow(FlowFigure)
     case unsupported(String)
 
     private enum CodingKeys: String, CodingKey { case kind }
@@ -413,6 +418,7 @@ enum Figure: Decodable, Hashable, Identifiable {
         case "table": self = .table(try TableFigure(from: decoder))
         case "sequence": self = .sequence(try SequenceFigure(from: decoder))
         case "code": self = .code(try CodeFigure(from: decoder))
+        case "flow": self = .flow(try FlowFigure(from: decoder))
         default: self = .unsupported(kind)
         }
     }
@@ -425,6 +431,7 @@ enum Figure: Decodable, Hashable, Identifiable {
         case .table(let f): f.caption
         case .sequence(let f): f.caption
         case .code(let f): f.caption
+        case .flow(let f): f.caption
         case .unsupported: ""
         }
     }
@@ -437,6 +444,7 @@ enum Figure: Decodable, Hashable, Identifiable {
         case .table(let f): "table|\(f.caption)"
         case .sequence(let f): "sequence|\(f.caption)"
         case .code(let f): "code|\(f.caption)"
+        case .flow(let f): "flow|\(f.caption)"
         case .unsupported(let k): "unsupported|\(k)"
         }
     }
@@ -497,6 +505,13 @@ struct Card: Decodable, Identifiable, Hashable {
     /// compared, never computed, on this side.
     let dwell: DwellBlock?
     let dwellDigest: String?
+
+    /// `false` on a card that stays in the bank only as a source of phone
+    /// texts. No session, queue or mastery figure counts such a card. Absent
+    /// on a bank compiled before the flag existed.
+    let study: Bool?
+
+    var isStudy: Bool { study ?? true }
 
     static func == (lhs: Card, rhs: Card) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }

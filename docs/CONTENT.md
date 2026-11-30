@@ -52,37 +52,45 @@ wrong vault path, and the failure is otherwise silent: the app would ship with
 no content, and every review already done would be orphan-pruned at the next
 launch.
 
-## The thesis guide (Thesis tab)
+## The course (Course tab)
 
-The Thesis tab is a second, separate bank: a guided walk through every
-equation and figure of the thesis, from school-level mathematics to the
-thesis's own derivations. It is written in the parent repo as one vault note
-per module and compiled by its own verb:
+The course is a second, separate bank: every figure, table, numbered equation,
+hypothesis and model of the thesis, from school-level mathematics up. It is
+written in the parent repo as one vault note per module and compiled by its own
+verb:
 
 ```
-obsidian/monad-knowledge/edu/guides/thesis-math/m*.md   ← lessons and steps
+obsidian/monad-knowledge/edu/guides/thesis/t0…t8-*.md   ← lessons and steps
+publications/thesis/                                   ← numbers, captions, figure PDFs
         │
-        ├─ monad-knowledge edu guide compile ──► MonadDefense/Resources/ThesisGuide.json
-        │                                        MonadDefense/Resources/Guide/*.png
-        └─ monad-knowledge edu guide slides  ──► publications/thesis-math/m*.md (Slidev)
+        └─ monad-knowledge edu guide compile ──► MonadDefense/Resources/ThesisGuide.json
+                                                 MonadDefense/Resources/Guide/*.png
 ```
 
 ```bash
-uv run monad-knowledge edu guide validate   # parse, figures, anchors
+uv run monad-knowledge edu guide validate   # parse, thesis labels, figures
+uv run monad-knowledge edu guide coverage   # thesis items that no step explains
+uv run monad-knowledge edu guide drift      # numbers that the thesis does not print
 uv run monad-knowledge edu guide compile    # → ThesisGuide.json + Guide/
-uv run monad-knowledge edu guide slides     # → the six projector decks
 ```
 
-The same notes feed the phone and the projector, so they cannot drift;
-`tests/test_edu_guide.py` in the parent repo fails when either committed
-output is older than the notes. A step's `widget.id` is one of a closed set
-(`monad_knowledge/edu/guide.py:WIDGETS`) that both `Views/Guide/Widgets/` and
-the decks' Vue components implement; the same test checks the three lists
-agree. The figures are rendered by `publications/thesis-math/tools/render_figures.py`
-(TikZ from the thesis sources, matplotlib copied).
+A step names a thesis figure by its `\label`. The compiler reads the number,
+the caption and the PDF from the LaTeX sources and renders the PNG, so a note
+never retypes them. `coverage` fails when the thesis has a labelled figure,
+table or equation without a step. `drift` fails when the course or a thesis
+deck quotes a result number that the thesis sources do not print.
+`tests/test_edu_guide.py` in the parent repo runs all three against the real
+tree and fails when the committed bank is older than the notes.
 
-The guide is not scheduled and not graded. Opening a step marks it read in
-`UserDefaults`; nothing reaches FSRS, the review logs or the Stats tab.
+The parent repo's `defense-refresh` skill is the procedure, and
+`defense-version-bump` raises the build number after a refresh.
+
+The course is not scheduled and not graded. Opening a step marks it read in
+`UserDefaults`; nothing reaches FSRS, the review logs or the Progress tab.
+
+The course of the earlier thesis (`thesis-math`, modules m0–m5) and its six
+Slidev decks were deleted on 2026-11-30. The Vue widgets under
+`publications/thesis-math/components/` stay: the thesis reader bundles them.
 
 ### The other read-side commands
 

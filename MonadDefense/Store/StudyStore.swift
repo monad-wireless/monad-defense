@@ -72,21 +72,26 @@ final class StudyStore {
 
     // MARK: Queries
 
+    /// The cards that are studied. The bank also holds vocabulary cards that
+    /// are only a source of phone texts; no queue, session or mastery figure
+    /// counts those.
+    var studyCards: [Card] { bank.cards.filter(\.isStudy) }
+
     var dueCards: [Card] {
         let now = Date.now
         let dueIDs = allProgress()
             .filter { $0.stateRaw != FSRSState.new.rawValue && $0.due <= now }
             .sorted { $0.due < $1.due }
             .map(\.cardID)
-        return dueIDs.compactMap { cardsByID[$0] }
+        return dueIDs.compactMap { cardsByID[$0] }.filter(\.isStudy)
     }
 
     var newCards: [Card] {
         let seen = Set(allProgress().filter { $0.stateRaw != FSRSState.new.rawValue }.map(\.cardID))
-        return bank.cards.filter { !seen.contains($0.id) }
+        return studyCards.filter { !seen.contains($0.id) }
     }
 
-    var defenseCards: [Card] { bank.cards.filter(\.defense) }
+    var defenseCards: [Card] { studyCards.filter(\.defense) }
 
     /// Weakest committee-style card — the Today spotlight.
     var committeePick: Card? {
@@ -114,13 +119,33 @@ final class StudyStore {
     }
 
     func cards(inDeck slug: String) -> [Card] {
-        bank.cards.filter { $0.deck == slug }
+        studyCards.filter { $0.deck == slug }
     }
 
+    /// Decks with at least one study card, in course order where they have a
+    /// module and by difficulty otherwise.
     func decks(in track: Track) -> [Deck] {
         bank.decks
-            .filter { $0.track == track }
-            .sorted { ($0.difficulty, $0.slug) < ($1.difficulty, $1.slug) }
+            .filter { $0.track == track && $0.cardCount > 0 }
+            .sorted { ($0.module ?? "~", $0.difficulty, $0.slug) < ($1.module ?? "~", $1.difficulty, $1.slug) }
+    }
+
+    /// The study cards of every deck that drills one course module.
+    func cards(forModule module: String) -> [Card] {
+        let slugs = Set(bank.decks.filter { $0.module == module }.map(\.slug))
+        return studyCards.filter { slugs.contains($0.deck) }
+    }
+
+    /// Every study card whose text holds `query`, for the search field.
+    func searchCards(_ query: String, limit: Int = 30) -> [Card] {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        guard needle.count >= 2 else { return [] }
+        return Array(
+            studyCards.lazy.filter { card in
+                [card.title, card.front, card.back, card.question, card.explanation, card.why]
+                    .compactMap { $0 }
+                    .contains { $0.localizedCaseInsensitiveContains(needle) }
+            }.prefix(limit))
     }
 
     struct TrackStats {
@@ -131,7 +156,7 @@ final class StudyStore {
     }
 
     func stats(for track: Track) -> TrackStats {
-        let cards = bank.cards.filter { $0.track == track }
+        let cards = studyCards.filter { $0.track == track }
         return stats(over: cards)
     }
 
@@ -153,7 +178,7 @@ final class StudyStore {
         return s
     }
 
-    var overallStats: TrackStats { stats(over: bank.cards) }
+    var overallStats: TrackStats { stats(over: studyCards) }
 
     /// Consecutive days (ending today or yesterday) with at least one review.
     var streak: Int {
@@ -205,7 +230,7 @@ final class StudyStore {
     }
 
     func quizSession(count: Int = 10, track: Track? = nil) -> StudySession {
-        var pool = bank.cards.filter { $0.kind == .mcq || $0.kind == .formula }
+        var pool = studyCards.filter { $0.kind == .mcq || $0.kind == .formula }
         if let track { pool = pool.filter { $0.track == track } }
         let weak = weakFirst(pool)
         // Half weakest, half random — drill weaknesses without becoming a rut.
@@ -218,13 +243,11 @@ final class StudyStore {
             cards: picked.shuffled(), track: track)
     }
 
-    /// The vocabulary pass: abbreviations, symbols, topic ownership, formulas.
-    /// Weakest first — this is the layer that decays quietest and costs most
-    /// when it fails, because a hesitation here reads as not knowing the field.
-    func fundamentalsSession(count: Int = 12) -> StudySession {
-        let pool = bank.cards.filter { $0.track == .core }
-        let picked = Array(weakFirst(pool).prefix(count)).shuffled()
-        return StudySession(mode: .fundamentals, title: "Fundamentals", cards: picked, track: .core)
+    /// Drill one course module: the cards of its decks, weakest first. The
+    /// course explains a module; this checks that the explanation stayed.
+    func moduleSession(_ module: String, title: String, count: Int = 12) -> StudySession {
+        let picked = Array(weakFirst(cards(forModule: module)).prefix(count)).shuffled()
+        return StudySession(mode: .deck, title: title, cards: picked, track: .thesis)
     }
 
     func committeeSession(count: Int = 12) -> StudySession {

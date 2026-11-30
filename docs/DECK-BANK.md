@@ -54,11 +54,18 @@ Keys are `snake_case` in the file and decoded with
 }
 ```
 
-`track` is a closed set — `core`, `WS501`, `LOC502`, `CRD503`, `PRB504`,
-`FM505`, `SIM507`, `thesis`, `chapters`. Declaration order in the Swift enum is
-reading order: vocabulary, then the courses that vocabulary lets you read, then
-the thesis, then the document chapter by chapter. A new track needs a case in
-`Track`, with its tint and its SF Symbol.
+`track` is a closed set — `thesis`, `core`. Declaration order in the Swift enum
+is reading order: the decks written from the thesis, then the vocabulary. A new
+track needs a case in `Track`, with its tint and its SF Symbol. The course and
+chapter tracks of the earlier thesis were removed on 2026-11-30.
+
+`module` (optional) names the course module a deck drills (`t4`). The Course
+tab offers "Drill" on a module that has such decks.
+
+`card_count` counts study cards only. A deck note may list `study_only: [ids]`:
+its other cards stay in the bank with `"study": false`, as a source of phone
+texts, and no session or mastery figure counts them. `study_only: []` keeps a
+whole deck out of study.
 
 `difficulty` is `basics` | `core` | `advanced`, and it is `Comparable` — deck
 lists sort by it.
@@ -223,6 +230,23 @@ fiction.
 Whitespace inside `run` and `output` is preserved exactly. A command scrolls
 horizontally in its own row rather than wrapping, because a wrapped command is
 one a reader copies wrong; output and notes wrap like prose. At most six steps.
+
+### `flow`
+
+```json
+{ "kind": "flow", "caption": "…",
+  "lanes": ["Bluetooth", "Wi-Fi channel"],
+  "nodes": [ { "id": "place", "kind": "action", "label": "Place each device",
+               "lane": "Bluetooth", "detail": "From its signal strengths…" } ],
+  "edges": [ { "source": "place", "target": "bands", "label": null } ] }
+```
+
+An activity diagram: how a procedure runs. `kind` of a node is `start` |
+`action` | `decision` | `data` | `end`. Nodes are laid out top to bottom in
+declared order, in the column of their lane (`lanes` may be empty), so the bank
+carries no coordinates. An edge label is the guard of a decision branch.
+`detail` is the explanation shown when the reader selects the node. The course
+steps use this kind for each test and each model; a card may carry one too.
 
 ## Adding a figure kind
 

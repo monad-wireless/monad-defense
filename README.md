@@ -108,16 +108,16 @@ formula shrinks to fit before it becomes a horizontal scroller.
 Anything it cannot parse falls back to the raw source in monospace. A formula
 that renders as its own LaTeX is ugly; one that crashes the session is worse.
 
-## The Thesis tab
+## The Course tab
 
-A guided walk through the mathematics of the thesis: 6 modules, 97 steps, every
-equation symbol by symbol, every thesis figure with how to read it, and 28
-native interactive widgets (Swift Charts, no evaluator, no network). It starts
-at school level (slopes, logarithms, complex numbers as arrows) and ends at the
-resolution horizon and the two bounded negatives. Steps are read, not graded:
-the tab never touches the FSRS queue. The same vault notes render the Slidev
-decks in the parent repo's `publications/thesis-math/`. See
-[docs/CONTENT.md](docs/CONTENT.md#the-thesis-guide-thesis-tab).
+A course on the thesis: 9 modules, 128 steps. It explains every figure, table
+and numbered equation of the thesis, each hypothesis with its test and its
+verdict, and each model. A thesis figure comes with a guided walk that marks
+what to look at. A formula is built in stages. Each test and each model has an
+activity diagram that the reader walks node by node. It starts at school level
+(complex numbers as arrows, logarithms, a 95 % interval) and ends at the
+appendices. Steps are read, not graded: the tab never touches the FSRS queue.
+See [docs/CONTENT.md](docs/CONTENT.md#the-course-course-tab).
 
 ## Content
 
@@ -187,7 +187,9 @@ become keys.
 | Note sheet | ⌘↩ commits the note |
 | Study session | space reveal · 1–4 Again / Hard / Good / Easy · 1–n MCQ option by shown number · ↩ next · esc close |
 | Curate, Library | ⌘R refresh (no pull-to-refresh under a pointer) · ⌘F search (Library) · ⌘S save a locked session's file |
-| Anywhere | ⌘1 Curate · ⌘2 Library · ⌘3 Defense · ⌘, Desk server |
+| Course | ← → previous and next step, → on the last step opens the next lesson · 1–5 quiz option · space show the answer · ⌘+ ⌘- zoom a figure |
+| Today | ⌘L continue the course · ⇧⌘R review |
+| Anywhere | ⌘1 Today · ⌘2 Course · ⌘3 Decks · ⌘4 Progress · ⌘5 Tools · ⌘, Desk server |
 
 Keys go dead while a sheet is open, so an arrow pressed in the note sheet
 never decides the card behind it. Bare-letter and arrow keys are Mac-only: on

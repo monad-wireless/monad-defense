@@ -113,7 +113,7 @@ struct StatsView: View {
             Label("Card bank", systemImage: "archivebox")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
-            Text("\(store.bank.cards.count) cards · \(store.bank.decks.count) decks · \(stats.seen) seen")
+            Text("\(stats.total) cards · \(stats.seen) seen")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Text("bank \(store.bank.bankVersion) · compiled \(store.bank.generatedAt)")

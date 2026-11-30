@@ -1,68 +1,101 @@
 import SwiftUI
 
-// IP-172: three jobs, three tabs. Curate decides, Library reads, Defense prepares.
+// The app prepares one person for one defense. Its tabs are the steps of that
+// work, in order: see what is due today, learn the thesis in the course, drill
+// it with the decks, read the progress. The tools that curate the claim graph
+// and the phone texts (IP-151, IP-161, IP-172) stay in the app behind the last
+// tab, because they are another job.
 //
 // `.sidebarAdaptable` keeps the tab bar on a phone and becomes a sidebar on an
-// iPad and a Mac, where a window is wide enough to show the section list
-// beside the work. The Go menu (⌘1–⌘3) reaches the same selection through a
+// iPad and a Mac. The Go menu (⌘1–⌘5) reaches the same selection through a
 // focused scene value, so each window switches its own tabs.
 struct RootView: View {
     @State private var selection = RootView.initialTab
+    @State private var course = CourseStore()
     /// The Desk server sheet, from ⌘, (Settings). Curate keeps its own button.
     @State private var serverSheet = false
+    @Environment(\.openURL) private var openURL
 
     enum TabID: String, CaseIterable {
-        case curate, library, defense
+        case today, course, decks, progress, tools
 
         var title: String {
             switch self {
-            case .curate: "Curate"
-            case .library: "Library"
-            case .defense: "Defense"
+            case .today: "Today"
+            case .course: "Course"
+            case .decks: "Decks"
+            case .progress: "Progress"
+            case .tools: "Tools"
             }
         }
 
         var symbol: String {
             switch self {
-            case .curate: "tray.full"
-            case .library: "books.vertical"
-            case .defense: "graduationcap"
+            case .today: "sun.max"
+            case .course: "book.pages"
+            case .decks: "square.stack.3d.up"
+            case .progress: "chart.bar.xaxis"
+            case .tools: "wrench.and.screwdriver"
             }
         }
     }
 
     var body: some View {
         TabView(selection: $selection) {
-            Tab(TabID.curate.title, systemImage: TabID.curate.symbol, value: TabID.curate) {
-                NavigationStack { DeskHomeView() }
+            Tab(TabID.today.title, systemImage: TabID.today.symbol, value: TabID.today) {
+                TodayView { route in
+                    course.request = route
+                    selection = .course
+                }
             }
-            Tab(TabID.library.title, systemImage: TabID.library.symbol, value: TabID.library) {
-                LibraryView()
+            Tab(TabID.course.title, systemImage: TabID.course.symbol, value: TabID.course) {
+                GuideView()
             }
-            Tab(TabID.defense.title, systemImage: TabID.defense.symbol, value: TabID.defense) {
-                DefenseView()
+            Tab(TabID.decks.title, systemImage: TabID.decks.symbol, value: TabID.decks) {
+                TracksView()
+            }
+            Tab(TabID.progress.title, systemImage: TabID.progress.symbol, value: TabID.progress) {
+                StatsView()
+            }
+            Tab(TabID.tools.title, systemImage: TabID.tools.symbol, value: TabID.tools) {
+                ToolsView()
             }
         }
         .tabViewStyle(.sidebarAdaptable)
         .tint(Theme.accent)
+        .environment(course)
         .focusedSceneValue(\.rootTab, $selection)
         .focusedSceneValue(\.deskServerSheet, $serverSheet)
         .sheet(isPresented: $serverSheet) { ConnectionSheet() }
         .onAppear { MacWindow.configure() }
+        .onOpenURL(perform: open)
+    }
+
+    /// A universal link from the thesis reader (`ThesisLinks`): the course step
+    /// that explains that `\label`. A label no step explains goes back to the
+    /// reader in the browser, so the link never ends on nothing.
+    private func open(_ url: URL) {
+        guard let label = ThesisLinks.label(from: url) else { return }
+        if let hit = course.guide?.locate(label: label) {
+            course.request = LessonRoute(lessonID: hit.lesson.id, start: hit.index)
+            selection = .course
+        } else if let reader = ThesisLinks.reader(target: label) {
+            openURL(reader)
+        }
     }
 
     private static var initialTab: TabID {
         #if DEBUG
-        if let tab = DebugRouter.demoTab, let id = TabID(rawValue: tab) { return id }
-        if DebugRouter.demoPaper != nil { return .library }
-        // The screenshot launch arguments open screens that live under Defense.
-        if DebugRouter.demoGuideStepID != nil || !DebugRouter.demoCardIDs.isEmpty
-            || DebugRouter.demoReaderID != nil || DebugRouter.demoFiguresID != nil
-        {
-            return .defense
+        if let tab = DebugRouter.demoTab {
+            if let id = TabID(rawValue: tab) { return id }
+            // The names of the tabs before 2026-11-30, kept for the screenshot scripts.
+            if tab == "curate" || tab == "library" { return .tools }
+            if tab == "defense" { return .today }
         }
+        if DebugRouter.demoPaper != nil { return .tools }
+        if DebugRouter.demoGuideStepID != nil { return .course }
         #endif
-        return .curate
+        return .today
     }
 }
 
