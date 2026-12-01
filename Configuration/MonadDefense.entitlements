@@ -25,5 +25,20 @@
 	<array>
 		<string>applinks:desk.monad.dubec.dev</string>
 	</array>
+	<!--
+	  2026-12-01: the Mac build goes through App Store Connect (TestFlight), which
+	  requires the App Sandbox. Inside it the app may only open outgoing
+	  connections (Desk API, sync) and read or write files the user picks in an
+	  open or save panel (Desk receipt import, curation export). iOS ignores
+	  these three keys. Checked 2026-12-01 on the Mac: the first sandboxed launch
+	  read the Keychain token and the sync cursor of the unsandboxed build 2 and
+	  its sync pass returned 200 (Desk API log).
+	-->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
 </dict>
 </plist>

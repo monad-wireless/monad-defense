@@ -67,7 +67,12 @@ struct RootView: View {
         .focusedSceneValue(\.rootTab, $selection)
         .focusedSceneValue(\.deskServerSheet, $serverSheet)
         .sheet(isPresented: $serverSheet) { ConnectionSheet() }
-        .onAppear { MacWindow.configure() }
+        .onAppear {
+            MacWindow.configure()
+            #if DEBUG
+            DebugRouter.snapshotIfAsked()
+            #endif
+        }
         .onOpenURL(perform: open)
     }
 

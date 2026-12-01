@@ -49,30 +49,51 @@ struct TodayView: View {
         }
     }
 
+    /// Two rings and four metrics in one row where they fit (iPad, Mac). On a
+    /// phone the row does not fit, and SwiftUI then squeezed the metric labels
+    /// until they wrapped one letter per line (seen 2026-12-01 on an iPhone 18
+    /// Pro simulator); there the metrics go under the rings instead.
     private var header: some View {
-        let due = store.dueCards.count
-        let stats = store.overallStats
-        return HStack(spacing: 24) {
-            ring(value: course.progress, label: "course", tint: Theme.accent)
-            ring(value: stats.mastery, label: "cards", tint: .teal)
-            VStack(alignment: .leading, spacing: 8) {
-                metric(
-                    value: "\(course.stepsRead)/\(course.guide?.stepCount ?? 0)", label: "course steps read",
-                    symbol: "book.pages", tint: Theme.accent)
-                metric(
-                    value: "\(due)", label: due == 1 ? "card due" : "cards due",
-                    symbol: "tray.full", tint: due > 0 ? .orange : .green)
-                metric(
-                    value: "\(store.streak)", label: "day streak", symbol: "flame",
-                    tint: store.streak > 0 ? .red : .secondary)
-                metric(
-                    value: "\(store.reviewsToday)", label: "reviews today",
-                    symbol: "checkmark.circle", tint: .teal)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 24) {
+                rings
+                metrics
+                Spacer(minLength: 0)
             }
-            Spacer()
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 24) {
+                    rings
+                    Spacer(minLength: 0)
+                }
+                metrics
+            }
         }
         .padding(18)
         .background(.background, in: .rect(cornerRadius: 20))
+    }
+
+    @ViewBuilder
+    private var rings: some View {
+        ring(value: course.progress, label: "course", tint: Theme.accent)
+        ring(value: store.overallStats.mastery, label: "cards", tint: .teal)
+    }
+
+    private var metrics: some View {
+        let due = store.dueCards.count
+        return VStack(alignment: .leading, spacing: 8) {
+            metric(
+                value: "\(course.stepsRead)/\(course.guide?.stepCount ?? 0)", label: "course steps read",
+                symbol: "book.pages", tint: Theme.accent)
+            metric(
+                value: "\(due)", label: due == 1 ? "card due" : "cards due",
+                symbol: "tray.full", tint: due > 0 ? .orange : .green)
+            metric(
+                value: "\(store.streak)", label: "day streak", symbol: "flame",
+                tint: store.streak > 0 ? .red : .secondary)
+            metric(
+                value: "\(store.reviewsToday)", label: "reviews today",
+                symbol: "checkmark.circle", tint: .teal)
+        }
     }
 
     private func ring(value: Double, label: String, tint: Color) -> some View {
@@ -100,6 +121,9 @@ struct TodayView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
+        // A label that does not fit must make ViewThatFits pick the stacked
+        // layout, not wrap inside the row.
+        .fixedSize()
     }
 
     private var actions: some View {

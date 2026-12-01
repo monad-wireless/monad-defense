@@ -92,6 +92,38 @@ enum DebugRouter {
         store.record(rating: .good, for: card)
     }
 
+    /// Mac screenshots without Screen Recording: `-DemoSnapshot <png path>`
+    /// fixes the window at 1440 x 900 points, waits for the screen to settle,
+    /// draws the window into a PNG at scale 2 (2880 x 1800, an App Store Mac
+    /// size) and quits. Used by app-store/capture_mac.sh (2026-12-01).
+    @MainActor
+    static func snapshotIfAsked() {
+        guard let path = value(after: "-DemoSnapshot") else { return }
+        Task { @MainActor in
+            guard
+                let scene = UIApplication.shared.connectedScenes
+                    .compactMap({ $0 as? UIWindowScene }).first
+            else { exit(2) }
+            let size = CGSize(width: 1440, height: 900)
+            scene.sizeRestrictions?.minimumSize = size
+            scene.sizeRestrictions?.maximumSize = size
+            try? await Task.sleep(for: .seconds(6))
+            guard let window = scene.keyWindow ?? scene.windows.first else { exit(3) }
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 2
+            format.opaque = true
+            let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+                _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            do {
+                try image.pngData()?.write(to: URL(fileURLWithPath: path))
+                exit(0)
+            } catch {
+                exit(4)
+            }
+        }
+    }
+
     /// The session `-DemoCards` asks for, or nil when the flag is absent.
     @MainActor
     static func demoSession(from store: StudyStore) -> StudySession? {

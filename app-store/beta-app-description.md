@@ -1,0 +1,1 @@
+Defense teaches one doctoral thesis: a course of 128 steps that reads its figures and builds its equations, 129 cards with spaced repetition, and the committee's likely questions. Progress syncs between iPhone, iPad and Mac through the author's Desk server. Internal build for the author.
