@@ -52,18 +52,28 @@ not because it is a product. See [Scope](#scope).
 
 | Tab | What it does |
 |---|---|
-| **Today** | What to do next: continue the course, learn new cards, a quick quiz, the committee room. The counts of steps read, cards due, the streak and today's reviews. |
-| **Course** | The thesis as 9 modules and 128 steps. Read, not graded. |
-| **Decks** | 129 cards in one FSRS queue: five chapter decks and the committee questions (120 cards), and the research questions under Fundamentals (9). |
-| **Progress** | Reviews over six weeks, mastery by track, the bank version. |
+| **Today** | Continue reading on a wide screen or start a short session on a phone. Rehearse one committee question or a full set. |
+| **Course** | Browse the thesis, practise Foundations or return to saved steps. |
+| **Decks** | Search and preview 79 scheduled cards across five thesis decks and the committee questions. |
+| **Progress** | Reading progress, six weeks of reviews, estimated recall by deck and recent sessions. |
 | **Tools** | Curate (Desk banks, swipe stacks, the Desk server) and the Library (papers and claims from the Desk server). |
 
 ## The course
 
-A course on the thesis: 9 modules, 128 steps. It explains every figure, table
-and numbered equation of the thesis, each hypothesis with its test and its
-verdict, and each model. It starts at school level (complex numbers as arrows,
-logarithms, a 95 % interval) and ends at the appendices.
+The 106 thesis steps cover the figures, tables, numbered equations, models
+and hypothesis tests. **Continue** resumes the next unread thesis step.
+Use the bookmark button to keep a step under **Course → Saved**. Bookmarks
+and reading progress stay on this device.
+
+Open **Course → Foundations** for seven optional lessons. Start with one
+Wi-Fi frame, follow the channel through an evacuation and work through the
+maths behind the tests. The last lesson compares ten papers with the library
+study. Use the list button to jump to a particular paper or example.
+
+**Practise foundations** offers a lesson or a mixed round with one question
+from each lesson. Say the answer aloud, reveal the sample answer and flag
+anything to retry before leaving. **Review this step** opens the explanation
+without losing your place. You can also start practice inside a lesson.
 
 | Interaction | What the reader does |
 |---|---|
@@ -79,7 +89,15 @@ touch the FSRS queue. See [docs/CONTENT.md](docs/CONTENT.md#the-course-course-ta
 
 ## Cards
 
-Three kinds, all in one FSRS queue.
+Three kinds share one FSRS queue. Short sessions take up to five due cards,
+oldest first. A full review takes all due cards. When nothing is due, Today
+offers new cards in batches of up to five or ten. Closing early counts only
+the cards you answered.
+
+Open a deck to preview answers or search its cards. **Study** starts a
+graded session with the displayed set. When an answer cites a figure, table
+or equation in the course, open its explanation directly from the card. The
+session summary lets you revisit misses without grading them a second time.
 
 | kind | what it asks |
 |---|---|
@@ -180,7 +198,8 @@ runs in the **App Sandbox** (outgoing connections and user-chosen files only).
 | Note sheet | ⌘↩ commits the note |
 | Study session | space reveal · 1–4 Again / Hard / Good / Easy · 1–n MCQ option · ↩ next · esc close |
 | Curate, Library | ⌘R refresh · ⌘F search (Library) · ⌘S save a locked session's file |
-| Course | ← → previous and next step · 1–5 quiz option · space show the answer · ⌘+ ⌘- zoom a figure |
+| Course | ← → previous and next step · ⌘D bookmark · 1–5 quiz option · space show the answer · ⌘+ ⌘- zoom a figure |
+| Decks | ⌘F search cards on Mac |
 | Today | ⌘L continue the course · ⇧⌘R review |
 | Anywhere | ⌘1 Today · ⌘2 Course · ⌘3 Decks · ⌘4 Progress · ⌘5 Tools · ⌘, Desk server |
 

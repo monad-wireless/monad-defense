@@ -38,8 +38,14 @@ struct ThesisGuide: Decodable {
         return guide
     }
 
-    var stepCount: Int { modules.reduce(0) { $0 + $1.stepCount } }
     var lessons: [GuideLesson] { modules.flatMap(\.lessons) }
+
+    // Foundations share the reader and search index, but have their own
+    // progress. Adding a primer must not send Continue back to chapter zero.
+    var foundations: GuideModule? { modules.first(where: \.isFoundations) }
+    var thesisLessons: [GuideLesson] { modules.filter { !$0.isFoundations }.flatMap(\.lessons) }
+    /// Number of steps needed to complete the course on Today.
+    var stepCount: Int { thesisLessons.reduce(0) { $0 + $1.steps.count } }
 
     func module(of lesson: GuideLesson) -> GuideModule? {
         modules.first { $0.lessons.contains { $0.id == lesson.id } }
@@ -47,18 +53,14 @@ struct ThesisGuide: Decodable {
 
     /// The lesson and step index that hold a step id.
     func locate(step id: String) -> (lesson: GuideLesson, index: Int)? {
-        for lesson in lessons {
-            if let i = lesson.steps.firstIndex(where: { $0.id == id }) { return (lesson, i) }
-        }
-        return nil
+        lessons.firstStep { $0.id == id }
     }
 
     /// The first step that explains a thesis `\label`, for a universal link.
     func locate(label: String) -> (lesson: GuideLesson, index: Int)? {
-        for lesson in lessons {
-            if let i = lesson.steps.firstIndex(where: { $0.refs?.contains(label) ?? false }) { return (lesson, i) }
-        }
-        return nil
+        // A primer can reuse a figure. Its canonical link opens the chapter.
+        let ordered = thesisLessons + (foundations?.lessons ?? [])
+        return ordered.firstStep { $0.refs?.contains(label) == true }
     }
 
     /// Steps whose title or text holds `query`, for the search field.
@@ -87,6 +89,7 @@ struct GuideModule: Decodable, Identifiable, Hashable {
 
     var stepCount: Int { lessons.reduce(0) { $0 + $1.steps.count } }
     var code: String { id.uppercased() }
+    var isFoundations: Bool { id == "t0" }
 }
 
 struct GuideLesson: Decodable, Identifiable, Hashable {
@@ -99,6 +102,15 @@ struct GuideLesson: Decodable, Identifiable, Hashable {
 
     static func == (lhs: GuideLesson, rhs: GuideLesson) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+extension Array where Element == GuideLesson {
+    func firstStep(where matches: (GuideStep) -> Bool) -> (lesson: GuideLesson, index: Int)? {
+        for lesson in self {
+            if let index = lesson.steps.firstIndex(where: matches) { return (lesson, index) }
+        }
+        return nil
+    }
 }
 
 enum GuideStepKind: String, Decodable {

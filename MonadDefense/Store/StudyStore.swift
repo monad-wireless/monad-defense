@@ -221,12 +221,15 @@ final class StudyStore {
         }
     }
 
-    func reviewSession(newLimit: Int = 10) -> StudySession {
-        var cards = dueCards
-        if cards.count < newLimit {
-            cards += newCards.shuffled().prefix(newLimit - cards.count)
-        }
-        return StudySession(mode: .review, title: "Review", cards: cards, track: nil)
+    var reviewPlan: ReviewPlan {
+        let due = dueCards
+        return ReviewPlan(due: due, unseen: due.isEmpty ? newCards : [])
+    }
+
+    func reviewSession(short: Bool = false) -> StudySession {
+        let plan = reviewPlan
+        return StudySession(mode: .review, title: plan.learning ? "New cards" : "Review",
+                            cards: plan.batch(short: short), track: nil)
     }
 
     func quizSession(count: Int = 10, track: Track? = nil) -> StudySession {
@@ -276,14 +279,17 @@ final class StudyStore {
         }
         context.insert(ReviewLog(cardID: card.id, rating: rating, kind: card.kind, date: now))
         try? context.save()
+        revision += 1
     }
 
-    func finishSession(_ session: StudySession, correct: Int) {
+    func finishSession(_ session: StudySession, tally: SessionTally) {
+        guard tally.answered > 0 else { return }
         context.insert(
             SessionResult(
-                mode: session.mode.rawValue, total: session.cards.count, correct: correct,
+                mode: session.mode.rawValue, total: tally.answered, correct: tally.correct,
                 track: session.track?.rawValue, date: .syncNow))
         try? context.save()
+        revision += 1
     }
 
     // MARK: Export

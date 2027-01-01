@@ -9,15 +9,18 @@ import SwiftUI
 struct SessionView: View {
     @Environment(StudyStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var largeType: Bool { typeSize >= .xxLarge }
 
     let session: StudySession
 
     @State private var index = 0
-    @State private var correct = 0
+    @State private var tally = SessionTally()
     @State private var revealed = false
     @State private var selectedChoice: Int?
     @State private var choiceOrder: [Int] = []
     @State private var feedback: FeedbackKind?
+    @State private var saved = false
     @State private var readingTarget: Card?
 
     enum FeedbackKind { case success, warning, error }
@@ -32,7 +35,7 @@ struct SessionView: View {
                 if session.cards.isEmpty {
                     ContentUnavailableView(
                         "Nothing here yet", systemImage: "checkmark.seal",
-                        description: Text("All caught up — come back later."))
+                        description: Text("You have no cards waiting for review."))
                 } else if let card {
                     cardStage(card)
                 } else {
@@ -85,11 +88,12 @@ struct SessionView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Label(card.track.displayName, systemImage: card.track.symbol)
+                    Label(store.decksBySlug[card.deck]?.shortTitle ?? card.track.displayName, systemImage: card.kind.symbol)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(card.track.tint)
                     Spacer()
-                    DifficultyBadge(difficulty: card.difficulty, defense: card.defense)
+                    Text(card.kind.displayName)
+                        .font(.caption).foregroundStyle(.secondary)
                 }
 
                 switch card.kind {
@@ -107,6 +111,7 @@ struct SessionView: View {
             .readingColumn()
             .animation(.spring(duration: 0.35), value: revealed)
         }
+        .id(card.id)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             bottomBar(card)
@@ -125,6 +130,7 @@ struct SessionView: View {
                 .cardProse()
             if revealed {
                 Divider()
+                Text("Answer").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                 Text(cardMarkdown(card.back ?? ""))
                     .font(.body)
                     .fontDesign(.serif)
@@ -144,7 +150,6 @@ struct SessionView: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.background.secondary, in: .rect(cornerRadius: 20))
-        .rotation3DEffect(.degrees(revealed ? 0 : 0.001), axis: (x: 0, y: 1, z: 0))
         .onTapGesture {
             if !revealed { reveal() }
         }
@@ -175,10 +180,9 @@ struct SessionView: View {
             guard !revealed else { return }
             selectedChoice = original
             let ok = isCorrect
-            if ok { correct += 1 }
             feedback = ok ? .success : .error
-            store.record(rating: ok ? .good : .again, for: card)
-            reveal(recorded: true)
+            record(ok ? .good : .again, card)
+            reveal()
         } label: {
             HStack {
                 if Platform.isMac, number <= 9 {
@@ -263,7 +267,7 @@ struct SessionView: View {
             }
             FigureStack(figures: card.figures, tint: card.track.tint)
             RelatedCardsRow(card: card, reading: $readingTarget)
-            SourceChips(anchors: card.anchors, sources: card.sources)
+            StudySources(card: card)
         }
     }
 
@@ -294,7 +298,7 @@ struct SessionView: View {
                 Button {
                     reveal()
                 } label: {
-                    revealLabel("Show the law", systemImage: "function")
+                    revealLabel("Show formula", systemImage: "function")
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
@@ -315,12 +319,12 @@ struct SessionView: View {
 
     private func gradeBar(_ card: Card) -> some View {
         let snapshot = store.progress(for: card.id).snapshot
-        return HStack(spacing: 8) {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: largeType ? 2 : 4)
+        return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(FSRSRating.allCases, id: \.rawValue) { rating in
                 Button {
-                    if rating != .again { correct += 1 }
                     feedback = rating == .again ? .error : .success
-                    store.record(rating: rating, for: card)
+                    record(rating, card)
                     advance()
                 } label: {
                     VStack(spacing: 2) {
@@ -328,16 +332,22 @@ struct SessionView: View {
                             if Platform.isMac { KeyCap("\(rating.rawValue)") }
                             Text(rating.label)
                                 .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
                         }
                         Text(FSRS.intervalPreview(snapshot, rating: rating))
                             .font(.caption2.monospacedDigit())
-                            .opacity(0.75)
+                            .foregroundStyle(.primary.opacity(0.8))
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
+                    .frame(minHeight: 48)
                 }
-                .buttonStyle(.bordered)
-                .tint(gradeTint(rating))
+                .buttonStyle(.plain)
+                .background(gradeTint(rating).opacity(0.15), in: .rect(cornerRadius: 13))
+                .overlay(alignment: .bottom) {
+                    Capsule().fill(gradeTint(rating)).frame(width: 26, height: 3)
+                }
+                .accessibilityLabel("\(rating.label), next review in \(FSRS.intervalPreview(snapshot, rating: rating))")
                 .macShortcut(KeyEquivalent(Character("\(rating.rawValue)")))
                 .disabled(readingTarget != nil)
             }
@@ -372,48 +382,35 @@ struct SessionView: View {
     // MARK: Summary
 
     private var summary: some View {
-        let total = session.cards.count
-        let fraction = total > 0 ? Double(correct) / Double(total) : 0
-        return VStack(spacing: 20) {
-            ZStack {
-                ProgressRing(progress: fraction, tint: Theme.accent, lineWidth: 12)
-                VStack {
-                    Text("\(correct)/\(total)")
-                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                    Text(fraction >= 0.8 ? "Committee-ready" : "Keep drilling")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Label("Session complete", systemImage: "checkmark.circle.fill")
+                    .font(.headline).foregroundStyle(.teal)
+                Text("\(tally.correct) of \(tally.answered) recalled")
+                    .font(.system(.largeTitle, design: .serif, weight: .semibold))
+                if !tally.missed.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Worth another look").font(.title2.bold())
+                        Text("Open an answer without changing its next review.")
+                            .foregroundStyle(.secondary)
+                        ForEach(tally.missed) { card in
+                            StudyRow(title: card.shortLabel, detail: store.decksBySlug[card.deck]?.shortTitle ?? "",
+                                     symbol: card.kind.symbol) { readingTarget = card }
+                        }
+                    }
+                    .studyPanel()
+                } else {
+                    Text("Your next reviews are scheduled.").foregroundStyle(.secondary)
                 }
+                Button("Done") { finish() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
             }
-            .frame(width: 160, height: 160)
-            Text(summaryLine(fraction))
-                .font(.body)
-                .fontDesign(.serif)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal)
-            Button {
-                finish()
-            } label: {
-                Text("Done")
-                    .frame(maxWidth: 220)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .tint(Theme.accent)
-            .keyboardShortcut(.defaultAction)
+            .padding(24)
+            .readingColumn()
         }
-        .padding()
         .onAppear { feedback = .success }
-    }
-
-    private func summaryLine(_ fraction: Double) -> String {
-        switch fraction {
-        case 0.9...: "The committee has no further questions."
-        case 0.7..<0.9: "Solid. Sharpen the misses and come back."
-        case 0.4..<0.7: "The gaps are showing — the misses are tomorrow's queue."
-        default: "Rough session. That is exactly what this app is for."
-        }
     }
 
     // MARK: Flow
@@ -428,23 +425,27 @@ struct SessionView: View {
         #endif
     }
 
-    private func reveal(recorded: Bool = false) {
-        _ = recorded
-        revealed = true
+    private func reveal() { revealed = true }
+
+    private func record(_ rating: FSRSRating, _ card: Card) {
+        tally.record(card, rating: rating)
+        store.record(rating: rating, for: card)
     }
 
     private func advance() {
         index += 1
-        if index >= session.cards.count {
-            store.finishSession(session, correct: correct)
-        }
+        if index >= session.cards.count { saveResult() }
         prepare()
     }
 
+    private func saveResult() {
+        guard !saved else { return }
+        store.finishSession(session, tally: tally)
+        saved = true
+    }
+
     private func finish() {
-        if index < session.cards.count, index > 0 {
-            store.finishSession(session, correct: correct)
-        }
+        saveResult()
         dismiss()
     }
 }

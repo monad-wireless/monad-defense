@@ -121,33 +121,6 @@ struct ExampleBlock: View {
     }
 }
 
-struct ActionCard: View {
-    let title: String
-    let subtitle: String
-    let symbol: String
-    let tint: Color
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: symbol)
-                .font(.title2)
-                .foregroundStyle(tint)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(.background.secondary, in: .rect(cornerRadius: 16))
-    }
-}
-
 /// Card prose is authored as markdown in the vault, so **bold** and `code`
 /// must render as formatting rather than as punctuation. Parsed inline only,
 /// preserving whitespace, because a card's line breaks are deliberate.

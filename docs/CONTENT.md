@@ -85,8 +85,15 @@ tree and fails when the committed bank is older than the notes.
 The parent repo's `defense-refresh` skill is the procedure, and
 `defense-version-bump` raises the build number after a refresh.
 
-The course is not scheduled and not graded. Opening a step marks it read in
-`UserDefaults`; nothing reaches FSRS, the review logs or the Progress tab.
+Opening a lesson step marks it read in `UserDefaults`. T0 is optional. Its
+reading progress appears on the Foundations module. Only T1–T8 count toward
+the course ring and the next step on Today. Search includes all modules.
+
+Each T0 step supplies a spoken practice question through its `check`. A
+`quiz` can supply the question and explanation instead. Write that explanation
+so it makes sense without seeing the choices. A practice round and its retry
+list live in memory. Practice leaves reading progress, FSRS and review logs
+unchanged.
 
 The course of the earlier thesis (`thesis-math`, modules m0–m5) and its six
 Slidev decks were deleted on 2026-11-30. The Vue widgets under

@@ -1,42 +1,43 @@
 import SwiftUI
 
-/// The Course tab: the thesis figure by figure, formula by formula and
-/// hypothesis by hypothesis, in reading order from school level.
-///
-/// One split view serves every width. In a wide window (the Mac, an iPad) the
-/// modules and lessons are a sidebar and the lesson reads beside it. On a
-/// phone the same list pushes the lesson. The search field finds any step or
-/// card by its text, a figure number included.
+enum CourseSection: String, CaseIterable {
+    case thesis = "Thesis"
+    case foundations = "Foundations"
+    case saved = "Saved"
+}
+
+/// The outline and reader share one route. On a phone an external link must
+/// also push the detail column, even when the previous lesson is still open.
 struct GuideView: View {
     @Environment(CourseStore.self) private var course
     @Environment(StudyStore.self) private var store
     @State private var selection: LessonRoute?
+    @State private var column = NavigationSplitViewColumn.sidebar
+    @State private var section = CourseSection.thesis
     @State private var query = ""
     @State private var session: StudySession?
     @State private var reader: Card?
+    @State private var expanded = Set<String>()
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(preferredCompactColumn: $column) {
             Group {
                 if let guide = course.guide {
                     sidebar(guide)
                 } else {
-                    ContentUnavailableView(
-                        "No course bundled",
-                        systemImage: "function",
-                        description: Text("Run `monad-knowledge edu guide compile` in the research repo and rebuild."))
+                    ContentUnavailableView("Course unavailable", systemImage: "book.closed")
                 }
             }
             .navigationTitle("Course")
-            .navigationSplitViewColumnWidth(min: 280, ideal: 340, max: 440)
+            .navigationSplitViewColumnWidth(min: 290, ideal: 335, max: 440)
         } detail: {
             if let route = selection, let lesson = course.lesson(route.lessonID) {
                 LessonView(lesson: lesson, module: course.guide?.module(of: lesson), startIndex: route.start) { next in
-                    selection = LessonRoute(lessonID: next.id)
+                    open(LessonRoute(lessonID: next.id))
                 }
                 .id(route)
             } else if let guide = course.guide {
-                CourseOverview(guide: guide) { selection = $0 }
+                CourseOverview(guide: guide, section: section, open: open)
             }
         }
         .environment(course.readState)
@@ -46,221 +47,175 @@ struct GuideView: View {
         .onChange(of: course.request) { openRequested() }
     }
 
-    /// A lesson asked for by another screen, or by a DEBUG launch argument
-    /// (`-DemoGuideStep <id>` opens the lesson that holds that step, at it).
+    private func open(_ route: LessonRoute) {
+        selection = route
+        column = .detail
+        if let lesson = course.lesson(route.lessonID), let module = course.guide?.module(of: lesson) {
+            if section != .saved { section = module.isFoundations ? .foundations : .thesis }
+            expanded.insert(module.id)
+        }
+    }
+
     private func openRequested() {
         if let request = course.request {
-            selection = request
+            query = ""
+            section = .thesis
+            open(request)
             course.request = nil
             return
         }
         #if DEBUG
         if selection == nil, let id = DebugRouter.demoGuideStepID, let hit = course.guide?.locate(step: id) {
-            selection = LessonRoute(lessonID: hit.lesson.id, start: hit.index)
+            open(LessonRoute(lessonID: hit.lesson.id, start: hit.index))
+        } else if DebugRouter.demoPractice != nil {
+            section = .foundations
         }
         #endif
     }
 
-    // MARK: Sidebar
-
     private func sidebar(_ guide: ThesisGuide) -> some View {
-        List(selection: $selection) {
+        List {
             if query.trimmingCharacters(in: .whitespaces).count >= 2 {
-                searchResults(guide)
+                CourseSearch(guide: guide, query: query, reader: $reader, open: open)
             } else {
-                Section {
-                    progressHeader(guide)
+                Picker("Course section", selection: Binding(get: { section }, set: { value in
+                    section = value
+                    selection = nil
+                    column = .sidebar
+                })) {
+                    ForEach(CourseSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                ForEach(guide.modules) { module in
-                    Section {
-                        ForEach(module.lessons) { lesson in
-                            lessonRow(lesson).tag(LessonRoute(lessonID: lesson.id))
-                        }
-                    } header: {
-                        moduleHeader(module)
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                switch section {
+                case .thesis:
+                    readingProgress(guide.thesisLessons)
+                    ForEach(guide.modules.filter { !$0.isFoundations }) { module in
+                        chapter(module)
                     }
+                case .foundations:
+                    if let module = guide.foundations {
+                        readingProgress(module.lessons)
+                        FoundationPracticeButton(module: module).buttonStyle(.borderless)
+                        lessons(module)
+                    }
+                case .saved:
+                    SavedSteps(guide: guide, open: open)
                 }
             }
         }
-        .searchable(text: $query, placement: .sidebar, prompt: "Find a figure, a formula, a term")
+        .searchable(text: $query, placement: Platform.isMac ? .sidebar : .navigationBarDrawer(displayMode: .always),
+                    prompt: "Search lessons and cards")
     }
 
-    private func progressHeader(_ guide: ThesisGuide) -> some View {
-        HStack(spacing: 14) {
-            ZStack {
-                ProgressRing(progress: course.progress, tint: Theme.accent, lineWidth: 5)
-                Image(systemName: "function")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.accent)
-            }
-            .frame(width: 44, height: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(guide.title)
-                    .font(.headline)
-                Text("\(course.stepsRead)/\(guide.stepCount) steps read · thesis revision \(guide.thesisRevision)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func moduleHeader(_ module: GuideModule) -> some View {
-        let cards = store.cards(forModule: module.id)
-        return HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(module.code) · \(module.title)")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                Text(module.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .textCase(nil)
-            Spacer()
-            if !cards.isEmpty {
-                Button {
-                    session = store.moduleSession(module.id, title: "Drill \(module.code)")
-                } label: {
-                    Label("Drill", systemImage: "rectangle.on.rectangle.angled")
-                        .font(.caption.weight(.semibold))
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .textCase(nil)
-                .help("Review \(cards.count) cards of this module, weakest first")
-            }
-        }
-    }
-
-    private func lessonRow(_ lesson: GuideLesson) -> some View {
-        let done = course.readState.readCount(lesson.steps)
-        return VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(lesson.title)
-                    .font(.subheadline)
+    private func readingProgress(_ lessons: [GuideLesson]) -> some View {
+        let steps = lessons.flatMap(\.steps)
+        let count = course.readState.readCount(steps)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("\(count) of \(steps.count) steps read").font(.subheadline.monospacedDigit())
                 Spacer()
-                Text("\(done)/\(lesson.steps.count)")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(done == lesson.steps.count ? Theme.accent : .secondary)
+                if selection != nil {
+                    Button("Overview") { selection = nil }.buttonStyle(.borderless)
+                }
             }
-            if !lesson.thesis.isEmpty {
-                Text(lesson.thesis)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            ProgressView(value: Double(count), total: Double(max(1, steps.count)))
+            if let target = ReadingTarget(course.firstUnread(in: lessons)) {
+                Button { open(target.route) } label: {
+                    Label(count == 0 ? "Start reading" : "Continue reading", systemImage: "play.fill")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.borderless)
             }
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func chapter(_ module: GuideModule) -> some View {
+        DisclosureGroup(isExpanded: Binding(get: { expanded.contains(module.id) }, set: { isOpen in
+            if isOpen { expanded.insert(module.id) } else { expanded.remove(module.id) }
+        })) {
+            lessons(module)
+            if !store.cards(forModule: module.id).isEmpty {
+                Button {
+                    session = store.moduleSession(module.id, title: module.title)
+                } label: {
+                    Label("Review chapter cards", systemImage: "rectangle.stack")
+                        .font(.subheadline)
+                }
+                .buttonStyle(.borderless)
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(module.title).font(.headline)
+                Text("\(module.lessons.count) lessons · \(module.stepCount) steps")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 5)
         }
     }
 
-    // MARK: Search
-
-    @ViewBuilder
-    private func searchResults(_ guide: ThesisGuide) -> some View {
-        let steps = guide.search(query)
-        let cards = store.searchCards(query)
-        if steps.isEmpty && cards.isEmpty {
-            ContentUnavailableView.search(text: query)
-        }
-        if !steps.isEmpty {
-            Section("Course steps") {
-                ForEach(steps, id: \.step.id) { hit in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(hit.step.title).font(.subheadline)
-                        Text([hit.step.label ?? hit.step.figure?.label, hit.lesson.title].compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+    private func lessons(_ module: GuideModule) -> some View {
+        ForEach(module.lessons) { lesson in
+            let count = course.readState.readCount(lesson.steps)
+            Button {
+                open(LessonRoute(lessonID: lesson.id))
+            } label: {
+                HStack(spacing: 8) {
+                    Text(lesson.title).multilineTextAlignment(.leading).foregroundStyle(.primary)
+                    Spacer(minLength: 0)
+                    if count == lesson.steps.count {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.teal)
+                    } else {
+                        Text("\(count)/\(lesson.steps.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     }
-                    .tag(LessonRoute(lessonID: hit.lesson.id, start: hit.index))
                 }
+                .padding(.vertical, 8).padding(.horizontal, 6)
+                .frame(minHeight: Platform.isMac ? 34 : 44)
+                .background(Theme.accent.opacity(selection?.lessonID == lesson.id ? 0.18 : 0), in: .rect(cornerRadius: 8))
+                .contentShape(.rect)
             }
-        }
-        if !cards.isEmpty {
-            Section("Cards") {
-                ForEach(cards) { card in
-                    Button {
-                        reader = card
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(card.title ?? card.prompt.trimmingCharacters(in: .whitespacesAndNewlines))
-                                .font(.subheadline)
-                                .lineLimit(2)
-                            Text(store.decksBySlug[card.deck]?.shortTitle ?? card.deck)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+            .buttonStyle(.plain)
         }
     }
 }
 
-/// What the Course tab shows before a lesson is chosen: where the reader is,
-/// and the modules as a map of the thesis.
-private struct CourseOverview: View {
+private struct CourseSearch: View {
     let guide: ThesisGuide
+    let query: String
+    @Binding var reader: Card?
     let open: (LessonRoute) -> Void
-    @Environment(CourseStore.self) private var course
-
-    private let columns = [GridItem(.adaptive(minimum: 260, maximum: 420), spacing: 14, alignment: .top)]
+    @Environment(StudyStore.self) private var store
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if let next = course.nextUnread {
-                    Button {
-                        open(LessonRoute(lessonID: next.lesson.id, start: next.index))
-                    } label: {
-                        ActionCard(
-                            title: course.stepsRead == 0 ? "Start the course" : "Continue: \(next.lesson.title)",
-                            subtitle: "Step \(next.index + 1) of \(next.lesson.steps.count) · \(next.lesson.steps[next.index].title)",
-                            symbol: "play.fill", tint: Theme.accent)
+        let steps = guide.search(query)
+        let cards = store.searchCards(query)
+        if steps.isEmpty && cards.isEmpty { ContentUnavailableView.search(text: query) }
+        if !steps.isEmpty {
+            Section("Course steps") {
+                ForEach(steps, id: \.step.id) { hit in
+                    Button { open(LessonRoute(lessonID: hit.lesson.id, start: hit.index)) } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(hit.step.title)
+                            Text([hit.step.label ?? hit.step.figure?.label, hit.lesson.title].compactMap { $0 }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .keyboardShortcut(.defaultAction)
-                }
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
-                    ForEach(guide.modules) { module in moduleCard(module) }
                 }
             }
-            .padding(20)
         }
-        .navigationTitle(guide.title)
-    }
-
-    private func moduleCard(_ module: GuideModule) -> some View {
-        let steps = module.lessons.flatMap(\.steps)
-        let done = course.readState.readCount(steps)
-        return Button {
-            if let lesson = module.lessons.first(where: { course.readState.readCount($0.steps) < $0.steps.count }) ?? module.lessons.first {
-                open(LessonRoute(lessonID: lesson.id))
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(module.code)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Theme.accent)
-                    Spacer()
-                    Text("\(done)/\(steps.count)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+        if !cards.isEmpty {
+            Section("Card previews") {
+                ForEach(cards) { card in
+                    Button(card.shortLabel) { reader = card }
+                        .buttonStyle(.plain)
                 }
-                Text(module.title)
-                    .font(.headline)
-                Text(module.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                ProgressView(value: steps.isEmpty ? 0 : Double(done) / Double(steps.count))
-                    .tint(Theme.accent)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background.secondary, in: .rect(cornerRadius: 16))
         }
-        .buttonStyle(.plain)
     }
 }
 
@@ -272,7 +227,7 @@ struct LessonView: View {
     let startIndex: Int
     let openLesson: (GuideLesson) -> Void
     @Environment(GuideReadState.self) private var readState
-    @Environment(CourseStore.self) private var course
+    @Environment(\.horizontalSizeClass) private var width
     @State private var index: Int
 
     init(lesson: GuideLesson, module: GuideModule?, startIndex: Int = 0, openLesson: @escaping (GuideLesson) -> Void = { _ in }) {
@@ -283,30 +238,52 @@ struct LessonView: View {
         _index = State(initialValue: startIndex)
     }
 
-    private var isLast: Bool { index >= lesson.steps.count - 1 }
-
     var body: some View {
         TabView(selection: $index) {
             ForEach(Array(lesson.steps.enumerated()), id: \.element.id) { i, step in
                 ScrollView {
-                    StepView(step: step, lessonTitle: lesson.title)
-                        .padding(.horizontal, 22)
-                        .padding(.top, 10)
-                        .padding(.bottom, 40)
+                    VStack(alignment: .leading, spacing: 10) {
+                        if width == .compact {
+                            Text(lesson.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        StepView(step: step, lessonTitle: lesson.title)
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.top, width == .compact ? 12 : 22)
+                    .padding(.bottom, 40)
                 }
                 .tag(i)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
-        .navigationTitle(lesson.title)
+        .navigationTitle(width == .compact ? (module?.isFoundations == true ? "Foundations" : "Thesis") : lesson.title)
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom) { pagerBar }
+        .toolbar(width == .compact ? .hidden : .automatic, for: .tabBar)
+        .toolbar {
+            if lesson.steps.indices.contains(index) { StepBookmark(id: lesson.steps[index].id) }
+            if lesson.steps.count > 1 { StepMenu(lesson: lesson, index: $index) }
+            if let module, module.isFoundations, !lesson.practiceItems.isEmpty {
+                FoundationPracticeButton(module: module, lesson: lesson)
+                    .help("Practise this lesson")
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                ProgressView(value: Double(index + 1), total: Double(max(1, lesson.steps.count)))
+                    .accessibilityHidden(true)
+                LessonPager(lesson: lesson, module: module, index: $index, openLesson: openLesson)
+            }
+        }
         .onAppear { mark() }
         .task {
             // A paged TabView can reset to its first page while it lays out, so
             // a start other than the first step is applied again once it is on screen.
             guard startIndex > 0 else { return }
             try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, index == 0 else { return }
             index = startIndex
         }
         .onChange(of: index) { mark() }
@@ -316,8 +293,18 @@ struct LessonView: View {
         guard lesson.steps.indices.contains(index) else { return }
         readState.markRead(lesson.steps[index].id)
     }
+}
 
-    private var pagerBar: some View {
+private struct LessonPager: View {
+    let lesson: GuideLesson
+    let module: GuideModule?
+    @Binding var index: Int
+    let openLesson: (GuideLesson) -> Void
+    @Environment(CourseStore.self) private var course
+
+    private var isLast: Bool { index >= lesson.steps.count - 1 }
+
+    var body: some View {
         HStack {
             Button {
                 withAnimation { index = max(0, index - 1) }
@@ -326,6 +313,7 @@ struct LessonView: View {
             }
             .disabled(index == 0)
             .keyboardShortcut(.leftArrow, modifiers: [])
+            .accessibilityLabel("Previous step")
             .help("Previous step (←)")
             Spacer()
             VStack(spacing: 2) {
@@ -348,6 +336,9 @@ struct LessonView: View {
                 }
                 .keyboardShortcut(.rightArrow, modifiers: [])
                 .help("\(next.title) (→)")
+            } else if isLast, let module, module.isFoundations {
+                FoundationPracticeButton(module: module)
+                    .labelStyle(.iconOnly)
             } else {
                 Button {
                     withAnimation { index = min(lesson.steps.count - 1, index + 1) }
@@ -356,6 +347,7 @@ struct LessonView: View {
                 }
                 .disabled(isLast)
                 .keyboardShortcut(.rightArrow, modifiers: [])
+                .accessibilityLabel("Next step")
                 .help("Next step (→)")
             }
         }
@@ -363,5 +355,24 @@ struct LessonView: View {
         .padding(.horizontal, 22)
         .padding(.vertical, 10)
         .background(.bar)
+    }
+}
+
+private struct StepMenu: View {
+    let lesson: GuideLesson
+    @Binding var index: Int
+
+    var body: some View {
+        Menu {
+            Picker("Go to step", selection: $index) {
+                ForEach(Array(lesson.steps.enumerated()), id: \.element.id) { i, step in
+                    Text("\(i + 1). \(step.title)").tag(i)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label("Go to step", systemImage: "list.bullet")
+        }
+        .help("Go to a step in this lesson")
     }
 }

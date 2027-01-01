@@ -8,16 +8,28 @@ import Observation
 @Observable
 final class GuideReadState {
     private static let key = "guide.read.v1"
+    private static let savedKey = "guide.bookmarks.v1"
     private(set) var read: Set<String>
+    private(set) var bookmarks: Set<String>
 
     init() {
         read = Set(UserDefaults.standard.stringArray(forKey: Self.key) ?? [])
+        bookmarks = Set(UserDefaults.standard.stringArray(forKey: Self.savedKey) ?? [])
+    }
+
+    func toggleBookmark(_ id: String) {
+        if !bookmarks.insert(id).inserted { bookmarks.remove(id) }
+        persist(bookmarks, key: Self.savedKey)
     }
 
     func markRead(_ stepID: String) {
         guard !read.contains(stepID) else { return }
         read.insert(stepID)
-        UserDefaults.standard.set(Array(read).sorted(), forKey: Self.key)
+        persist(read, key: Self.key)
+    }
+
+    private func persist(_ ids: Set<String>, key: String) {
+        UserDefaults.standard.set(ids.sorted(), forKey: key)
     }
 
     func readCount(_ steps: [GuideStep]) -> Int {
@@ -53,7 +65,7 @@ final class CourseStore {
 
     var stepsRead: Int {
         guard let guide else { return 0 }
-        return readState.readCount(guide.lessons.flatMap(\.steps))
+        return readState.readCount(guide.thesisLessons.flatMap(\.steps))
     }
 
     var progress: Double {
@@ -63,11 +75,11 @@ final class CourseStore {
 
     /// The first step not yet read, in course order.
     var nextUnread: (lesson: GuideLesson, index: Int)? {
-        guard let guide else { return nil }
-        for lesson in guide.lessons {
-            if let i = lesson.steps.firstIndex(where: { !readState.read.contains($0.id) }) { return (lesson, i) }
-        }
-        return nil
+        firstUnread(in: guide?.thesisLessons ?? [])
+    }
+
+    func firstUnread(in lessons: [GuideLesson]) -> (lesson: GuideLesson, index: Int)? {
+        lessons.firstStep { !readState.read.contains($0.id) }
     }
 
     func lesson(_ id: String) -> GuideLesson? {
@@ -76,7 +88,10 @@ final class CourseStore {
 
     /// The lesson after `lesson` in course order.
     func lesson(after lesson: GuideLesson) -> GuideLesson? {
-        guard let lessons = guide?.lessons, let i = lessons.firstIndex(of: lesson), i + 1 < lessons.count else { return nil }
+        guard let guide else { return nil }
+        let lessons = guide.module(of: lesson)?.isFoundations == true
+            ? guide.foundations?.lessons ?? [] : guide.thesisLessons
+        guard let i = lessons.firstIndex(of: lesson), i + 1 < lessons.count else { return nil }
         return lessons[i + 1]
     }
 }

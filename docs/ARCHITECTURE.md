@@ -105,12 +105,17 @@ function of the bank plus the progress rows.
 
 | mode | pool | order |
 |---|---|---|
-| `review` | cards due now, topped up with new ones | due date, oldest first |
+| `review` | due cards or, when none are due, up to ten unseen cards. A short session caps either pool at five. | oldest due first, unseen cards shuffled |
 | `quiz` | `mcq` and `formula` cards, optionally one track | half weakest, half random, then shuffled |
 | `fundamentals` | the `core` track | weakest first, then shuffled |
 | `committee` | every card with `defense: true` | weakest first, then shuffled |
 | `deck` | one deck | shuffled |
 | `explore` | a card and everything it links to | declaration order |
+
+The review pool and the count shown on Today come from `ReviewPlan`.
+`SessionTally` records a multiple-choice answer when it is selected and
+other answers when rated. Ending early saves the number answered. Reading a
+card preview, a linked course step or the list of misses adds no ratings.
 
 "Weakest" means lowest FSRS retrievability, with an unseen card counting as
 zero. The quiz deliberately mixes half-random cards in: a pure weakest-first

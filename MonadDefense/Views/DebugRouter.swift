@@ -73,6 +73,9 @@ enum DebugRouter {
     /// Open on a tab: `-DemoTab curate|library|defense`.
     static var demoTab: String? { value(after: "-DemoTab") }
 
+    /// With -DemoTab course, pass "topics" or a lesson ID such as t0-csi.
+    static var demoPractice: String? { value(after: "-DemoPractice") }
+
     /// Open the Library on one paper: `-DemoPaper traag2019_c386`.
     static var demoPaper: String? { value(after: "-DemoPaper") }
 
@@ -112,8 +115,11 @@ enum DebugRouter {
             let format = UIGraphicsImageRendererFormat()
             format.scale = 2
             format.opaque = true
-            let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
-                _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            // Catalyst puts a sheet in its own window, outside the main snapshot.
+            let sheet = window.rootViewController?.presentedViewController?.view
+            let surface: UIView = demoPractice == nil ? window : (sheet ?? window)
+            let image = UIGraphicsImageRenderer(bounds: surface.bounds, format: format).image { _ in
+                _ = surface.drawHierarchy(in: surface.bounds, afterScreenUpdates: true)
             }
             do {
                 try image.pngData()?.write(to: URL(fileURLWithPath: path))

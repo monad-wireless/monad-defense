@@ -141,11 +141,11 @@ struct CardReaderView: View {
                     }
 
                     FigureStack(figures: card.figures, tint: card.track.tint)
-                    SourceChips(anchors: card.anchors, sources: card.sources)
+                    StudySources(card: card)
                 }
                 .padding()
             }
-            .navigationTitle("Reading")
+            .navigationTitle("Card preview")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

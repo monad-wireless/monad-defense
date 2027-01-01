@@ -3,125 +3,148 @@ import SwiftUI
 
 struct StatsView: View {
     @Environment(StudyStore.self) private var store
+    @Environment(CourseStore.self) private var course
+    @State private var session: StudySession?
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    activityChart
-                    trackMastery
+                VStack(alignment: .leading, spacing: 22) {
+                    overview
+                    activity
+                    DeckProgress(session: $session)
                     recentSessions
-                    bankInfo
+                    DisclosureGroup("Study material") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let guide = course.guide { Text("Thesis revision \(guide.thesisRevision)") }
+                            Text("Card bank \(store.bank.bankVersion)")
+                            Text("Compiled \(store.bank.generatedAt)")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 8)
+                    }
+                    .font(.footnote).foregroundStyle(.secondary)
                 }
-                .padding()
+                .padding(22)
+                .readingColumn(960)
             }
-            .background(.background.secondary.opacity(0.4))
+            .background(.background.secondary.opacity(0.55))
             .navigationTitle("Progress")
+            .fullScreenCover(item: $session) { SessionView(session: $0) }
         }
     }
 
-    private var activityChart: some View {
-        let activity = store.activity(days: 42)
-        return VStack(alignment: .leading, spacing: 10) {
-            Label("Reviews — last 6 weeks", systemImage: "calendar")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-            Chart(activity) { day in
-                BarMark(
-                    x: .value("Day", day.id, unit: .day),
-                    y: .value("Reviews", day.count)
-                )
-                .foregroundStyle(Theme.accent.gradient)
-                .cornerRadius(2)
-            }
-            .frame(height: 140)
-            .chartXAxis {
-                AxisMarks(values: .stride(by: .weekOfYear)) { _ in
-                    AxisGridLine()
-                    AxisValueLabel(format: .dateTime.day().month(.abbreviated))
+    private var overview: some View {
+        let stats = store.overallStats
+        return VStack(alignment: .leading, spacing: 18) {
+            Text("Study progress").font(.system(.title, design: .serif, weight: .semibold))
+            if let guide = course.guide {
+                meter("Thesis steps read", done: course.stepsRead, total: guide.stepCount, tint: Theme.accent)
+                if let module = guide.foundations {
+                    meter("Foundations read", done: course.readState.readCount(module.lessons.flatMap(\.steps)),
+                          total: module.stepCount, tint: .indigo)
                 }
             }
+            meter("Cards seen", done: stats.seen, total: stats.total, tint: .teal)
         }
-        .padding(16)
-        .background(.background, in: .rect(cornerRadius: 20))
+        .studyPanel()
     }
 
-    private var trackMastery: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("Mastery by track", systemImage: "chart.bar")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-            Chart(Track.allCases.filter { store.stats(for: $0).total > 0 }) { track in
-                let stats = store.stats(for: track)
-                BarMark(
-                    x: .value("Mastery", stats.mastery * 100),
-                    y: .value("Track", track.code)
-                )
-                .foregroundStyle(track.tint.gradient)
-                .cornerRadius(4)
-                .annotation(position: .trailing) {
-                    Text("\(Int((stats.mastery * 100).rounded()))%")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
+    private func meter(_ title: String, done: Int, total: Int, tint: Color) -> some View {
+        ProgressView(value: Double(done), total: Double(max(1, total))) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text("\(done) / \(total)").monospacedDigit().foregroundStyle(.secondary)
             }
-            .chartXScale(domain: 0...100)
-            .frame(height: CGFloat(Track.allCases.count) * 34)
+            .font(.subheadline)
         }
-        .padding(16)
-        .background(.background, in: .rect(cornerRadius: 20))
+        .tint(tint)
+    }
+
+    private var activity: some View {
+        let days = store.activity(days: 42)
+        let total = days.reduce(0) { $0 + $1.count }
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Reviews over six weeks").font(.title2.bold())
+            if total > 0 {
+                Text("\(total) reviews · \(store.reviewsToday) today · \(store.streak) day streak")
+                    .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                Chart(days) { day in
+                    BarMark(x: .value("Day", day.id, unit: .day), y: .value("Reviews", day.count))
+                        .foregroundStyle(Theme.accent.gradient).cornerRadius(2)
+                }
+                .frame(height: 130)
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: .weekOfYear)) { _ in
+                        AxisGridLine()
+                        AxisValueLabel(format: .dateTime.day().month(.abbreviated))
+                    }
+                }
+            } else {
+                Text("No graded reviews in this period. Reading and Foundations practice don’t add reviews.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .studyPanel()
     }
 
     @ViewBuilder
     private var recentSessions: some View {
         let sessions = store.recentSessions
         if !sessions.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Label("Recent sessions", systemImage: "clock.arrow.circlepath")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Recent sessions").font(.title2.bold())
                 ForEach(sessions.prefix(8)) { result in
                     HStack {
                         Text(result.modeRaw)
-                            .font(.subheadline)
-                        if let track = result.trackRaw {
-                            Text(track)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
                         Spacer()
-                        Text("\(result.correct)/\(result.total)")
-                            .font(.subheadline.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(
-                                result.total > 0 && Double(result.correct) / Double(result.total) >= 0.7
-                                    ? .green : .orange)
-                        Text(result.date, format: .dateTime.day().month(.abbreviated))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text("\(result.correct)/\(result.total) recalled").monospacedDigit()
+                        Text(result.date, format: .dateTime.day().month(.abbreviated)).foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 2)
+                    .font(.subheadline)
                 }
             }
-            .padding(16)
-            .background(.background, in: .rect(cornerRadius: 20))
+            .studyPanel()
         }
     }
+}
 
-    private var bankInfo: some View {
-        let stats = store.overallStats
-        return VStack(alignment: .leading, spacing: 6) {
-            Label("Card bank", systemImage: "archivebox")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-            Text("\(stats.total) cards · \(stats.seen) seen")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text("bank \(store.bank.bankVersion) · compiled \(store.bank.generatedAt)")
-                .font(.caption2.monospaced())
-                .foregroundStyle(.tertiary)
+private struct DeckProgress: View {
+    @Environment(StudyStore.self) private var store
+    @Binding var session: StudySession?
+
+    var body: some View {
+        let due = store.dueCards
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Recall by deck").font(.title2.bold())
+            Text("Estimated recall applies to cards you’ve already seen. Review due cards directly from each deck.")
+                .font(.subheadline).foregroundStyle(.secondary)
+            ForEach(Track.allCases.flatMap { store.decks(in: $0) }) { deck in
+                let stats = store.stats(over: store.cards(inDeck: deck.slug))
+                let cards = due.filter { $0.deck == deck.slug }
+                Divider()
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(deck.shortTitle).font(.headline)
+                        if stats.seen > 0 {
+                            let recall = stats.mastery * Double(stats.total) / Double(stats.seen)
+                            Text("\(recall, format: .percent.precision(.fractionLength(0))) estimated recall · \(stats.seen) seen")
+                                .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        } else {
+                            Text("\(stats.total) unseen").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    if !cards.isEmpty {
+                        Button("Review \(cards.count) due") {
+                            session = StudySession(mode: .review, title: deck.shortTitle, cards: cards, track: deck.track)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background, in: .rect(cornerRadius: 20))
+        .studyPanel()
     }
 }
